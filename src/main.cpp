@@ -283,7 +283,6 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     float velocidade_subida = raio_planeta * 0.1f;
     float velocidade_maxima = (float)M_PI * (raio_planeta + altura_subida) / 10.0f;
     float velocidade_minima = 0.1f * velocidade_maxima;
-    float desaceleracao = velocidade_maxima / (altura_subida / taxa_vertical);
     float altura_minima = plano_proximo * 2.0f;
 
     if (aviao.estado == subindo) {
@@ -304,7 +303,11 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     } 
 
     else if (aviao.estado == descendo) {
-        // Desacelera o avião para ele descer e reduz sua altura
+        // Calcula a desaceleração exata
+        float distancia_descida =  std::max(aviao.altura_atual - altura_minima, 0.001f);
+        float tempo_descida = distancia_descida / taxa_vertical;
+        float desaceleracao = aviao.velocidade / tempo_descida;
+
         aviao.velocidade -= desaceleracao * dt;
         aviao.altura_atual -= taxa_vertical * dt;
 
