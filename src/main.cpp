@@ -168,7 +168,7 @@ MapaElevacao criarMapaElevacao(const char* caminho, float escala)
     MapaElevacao height_map;
     stbi_set_flip_vertically_on_load(true);
     int canais;
-    height_map.mapa = stbi_load(caminho, &height_map.largura, &height_map.altura, &canais, 0);
+    height_map.mapa = stbi_load(caminho, &height_map.largura, &height_map.altura, &canais, 1);
     height_map.escala = escala;
     return height_map;
 }
@@ -284,6 +284,7 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     float velocidade_maxima = (float)M_PI * (raio_planeta + altura_subida) / 10.0f;
     float velocidade_minima = 0.1f * velocidade_maxima;
     float desaceleracao = velocidade_maxima / (altura_subida / taxa_vertical);
+    float altura_minima = plano_proximo * 2.0f;
 
     if (aviao.estado == subindo) {
         aviao.velocidade = velocidade_subida;
@@ -309,8 +310,8 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
 
         // Condicionais para evitar bugs no avião
         if(aviao.velocidade <= 0.0f) aviao.velocidade = 0.0f;
-        if(aviao.altura_atual <= 0.0f) {
-            aviao.altura_atual = 0.0f;
+        if(aviao.altura_atual <= altura_minima) {
+            aviao.altura_atual = altura_minima;
             aviao.estado = no_chao;
             aviao.velocidade = 0.0f;
         }
@@ -519,11 +520,17 @@ int main(int argc, char *argv[]) {
     }
 
     // Plano proximo proporcional ao raio
-    plano_proximo = 0.1f * raio_planeta;
+    plano_proximo = 0.02f * raio_planeta;
     // Raio do sol
     float raio_sol = 0.5f * raio_planeta;
     // Distancia do sol em relação a origem
     float distancia_sol = sqrtf(pow(sol_x, 2.0f) + pow(sol_y, 2.0f) + pow(sol_z, 2.0f));
+    float raio_maximo_planeta = raio_planeta * 1.25f;
+
+    if (distancia_sol <= raio_maximo_planeta + raio_sol) {
+        std::cout << "Sol não pode encostar ou estar dentro do planeta\n";
+        return 0;
+    }
     // Distancia limite da visão da camera
     float limite_visao = raio_planeta * 1.5f + distancia_sol + raio_sol * 2.0f;
     float* limite_visao_ptr = &limite_visao;
@@ -548,7 +555,8 @@ int main(int argc, char *argv[]) {
     
     iniciar(limite_visao);
 
-    aviao.posicao = {0.0f, raio_planeta * (1.0f + height_map_planeta.h(0.25f, 0.5f)), 0.0f, 1.0};
+    aviao.altura_atual = plano_proximo * 2.0f;
+    aviao.posicao = {0.0f, raio_planeta * (1.0f + height_map_planeta.h(0.25f, 0.5f)) + aviao.altura_atual, 0.0f, 1.0};
     aviao.cima = aviao.posicao.normalizado();
     aviao.frente = {0.0f, 0.0f, -1.0f, 0.0f};
     float tempo_anterior = (float)glfwGetTime();
@@ -579,6 +587,11 @@ int main(int argc, char *argv[]) {
     
     // Termina todas as conexões e contextos criados pelo opengl
     glfwDestroyWindow(window);
+    // Libera a memória do Heightmap após o loop
+    if (height_map_planeta.mapa != nullptr) {
+        stbi_image_free(height_map_planeta.mapa);
+        height_map_planeta.mapa = nullptr;
+    }
     glfwTerminate();
     return 0;
 }
