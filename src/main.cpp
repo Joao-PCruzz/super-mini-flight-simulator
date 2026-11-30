@@ -244,6 +244,7 @@ void desenharEsfera(float raio, GLuint textura, const std::vector<GLfloat> &vert
         glVertexPointer(3, GL_FLOAT, 0, vertices_esfera.data());
         glNormalPointer(GL_FLOAT, 0, normals.data());
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(vertices_esfera.size() / 3));
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
         glDisableClientState(GL_NORMAL_ARRAY);
         glDisableClientState(GL_VERTEX_ARRAY);
     glPopMatrix();
