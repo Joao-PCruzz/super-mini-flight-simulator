@@ -465,7 +465,7 @@ void iniciar(float limite_visao) {
     glEnable(GL_DEPTH_TEST); // Ativa o teste de profundidade dos Z-Buffers
 
     // Gera os heightmaps
-    height_map_planeta = criarMapaElevacao("assets/bumpmaps/dark_rock_disp_1k.png", 0.25);
+    height_map_planeta = criarMapaElevacao("assets/bumpmaps/rocks_ground_02_height_1k.png", 0.25);
 
     // Gera as malhas das esferas
     criarEsfera(200, 400, height_map_planeta, vertices_planeta);
@@ -490,7 +490,7 @@ void iniciar(float limite_visao) {
     criarEsfera(200, 400, vertices_sol);
 
     // Gera as texturas
-    textura_planeta = criarTextura("assets/textures/dark_rock_diff_1k.jpg");
+    textura_planeta = criarTextura("assets/textures/rocks_ground_02_col_1k.jpg");
     textura_sol = criarTextura("assets/textures/2k_sun.jpg");
 
     // Liga o shading e a luz do sol
