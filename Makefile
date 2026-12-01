@@ -1,5 +1,5 @@
 CXX = g++
-CXXFLAGS = -Wall -std=gnu++20
+CXXFLAGS = -Wall -O2 -std=gnu++20 -fopenmp
 SRC = src/main.cpp
 
 # Valores definidos para falta de parâmetro da função

@@ -9,6 +9,7 @@
 #include <cmath>
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "heightmap.h"
 
 // Comando para compilar o código:
 // make run ARGS="<raio_terra> <x_sol> <y_sol> <z_sol>"
@@ -69,44 +70,6 @@ struct Aviao {
 };
 Aviao aviao;
 
-// Mapa de altura para alterar a geometria da esfera
-struct MapaElevacao {
-    // imagem correspondente as alturas
-    unsigned char* mapa;
-    // dimensões da imagem
-    int altura;
-    int largura;
-    // escala das alturas
-    float escala;
-    // calcular altura do ponto na imagem fazendo interpolação
-    float h(float u, float v)
-    {
-        // Wrap horizontal e clamp vertical
-        u = u - floor(u);
-        v = std::clamp(v, 0.0f, 1.0f);
-        float y = (altura - 1) * v;
-        float x = (largura - 1) * u;
-        int y0 = floor(y);
-        int x0 = floor(x);
-        int x1 = (x0 + 1) % largura;
-        int y1 = std::min(y0 + 1, altura - 1);
-        float fx0 = (float) mapa[y0 * largura + x0];
-        float fx1 = (float) mapa[y0 * largura + x1];
-        if (y1 != y0)
-        {
-            fx0 += ((y - y0) / (y1 - y0)) * ((float) mapa[y1 * largura + x0] - (float) mapa[y0 * largura + x0]);
-            fx1 += ((y - y0) / (y1 - y0)) * ((float) mapa[y1 * largura + x1] - (float) mapa[y0 * largura + x1]);
-        }
-        float elevacao = fx0;
-        if (x1 != x0)
-        {
-            elevacao += ((x - x0) / (x1 - x0)) * (fx1 - fx0);
-        }
-        float elevacao_normalizada = elevacao / UINT8_MAX;
-        return elevacao_normalizada * escala;
-    }
-};
-
 // Variável global para capturar o modo de exibição das formas
 bool modo_visual = false; 
 // Variável para evitar o corte de planos
@@ -161,16 +124,6 @@ GLuint criarTextura(const char* caminho)
     // Libera a imagem da memoria
     stbi_image_free(imagem);
     return textura;
-}
-
-MapaElevacao criarMapaElevacao(const char* caminho, float escala)
-{
-    MapaElevacao height_map;
-    stbi_set_flip_vertically_on_load(true);
-    int canais;
-    height_map.mapa = stbi_load(caminho, &height_map.largura, &height_map.altura, &canais, 1);
-    height_map.escala = escala;
-    return height_map;
 }
 
 // Gera a malha da esfera como uma malha de triângulos
@@ -338,7 +291,7 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     }
     float v = (lat / M_PI) + 0.5f;
     float u = (lng / (2 * M_PI));
-    float altitude_desejada = raio_planeta * (1.0f + height_map_planeta.h(u, v)) + aviao.altura_atual;
+    float altitude_desejada = raio_planeta * (1.0f + height_map_planeta.fh(u, v)) + aviao.altura_atual;
     aviao.posicao = aviao.posicao.normalizado() * altitude_desejada;
     aviao.cima = aviao.posicao.normalizado();
     aviao.frente = ( (aviao.frente - aviao.cima * dot(aviao.frente, aviao.cima)).normalizado() );
@@ -465,7 +418,7 @@ void iniciar(float limite_visao) {
     glEnable(GL_DEPTH_TEST); // Ativa o teste de profundidade dos Z-Buffers
 
     // Gera os heightmaps
-    height_map_planeta = criarMapaElevacao("assets/bumpmaps/rocks_ground_02_height_1k.png", 0.25);
+    height_map_planeta = criarMapaElevacao("assets/bumpmaps/rocks_ground_02_height_1k.png", 0.25, 3.0f);
 
     // Gera as malhas das esferas
     criarEsfera(200, 400, height_map_planeta, vertices_planeta);
