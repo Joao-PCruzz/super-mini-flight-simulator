@@ -102,17 +102,21 @@ std::vector<float> gaussian_filter_2d(unsigned char *image, int width, int heigh
 // Mapa de altura para alterar a geometria da esfera
 struct MapaElevacao {
     // imagem correspondente as alturas
-    unsigned char* mapa;
+    unsigned char* mapa = nullptr;
     //
     std::vector<float> mapa_suavizado;
     // dimensões da imagem
-    int altura;
-    int largura;
+    int altura = 0;
+    int largura = 0;
     // escala das alturas
-    float escala;
+    float escala = 0.0;
     // calcular altura do ponto na imagem fazendo interpolação
-    float h(float u, float v)
+    float h(float u, float v) const
     {
+        if (mapa == nullptr || largura <= 0 || altura <= 0) 
+        {
+            return 0.0f;
+        }
         // Wrap horizontal e clamp vertical
         u = u - floor(u);
         v = std::clamp(v, 0.0f, 1.0f);
@@ -137,8 +141,12 @@ struct MapaElevacao {
         float elevacao_normalizada = elevacao / UINT8_MAX;
         return elevacao_normalizada * escala;
     }
-    float fh(float u, float v)
+    float fh(float u, float v) const
     {
+        if (mapa_suavizado.empty() || largura <= 0 || altura <= 0)
+        {
+            return 0.0f;
+        }
         // Wrap horizontal e clamp vertical
         u = u - floor(u);
         v = std::clamp(v, 0.0f, 1.0f);
@@ -169,9 +177,14 @@ MapaElevacao criarMapaElevacao(const char* caminho, float escala, float sigma)
 {
     MapaElevacao height_map;
     stbi_set_flip_vertically_on_load(true);
-    int canais;
+    int canais = 0;
     height_map.mapa = stbi_load(caminho, &height_map.largura, &height_map.altura, &canais, 1);
     height_map.escala = escala;
+    if (height_map.mapa == nullptr || height_map.largura <= 0 || height_map.altura <= 0) 
+    {
+        std::cout << "Não foi possível carregar o heightmap em " << caminho << '\n';
+        return height_map;
+    }
     height_map.mapa_suavizado = gaussian_filter_2d(height_map.mapa, height_map.largura, height_map.altura, sigma);
     return height_map;
 }

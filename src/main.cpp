@@ -155,7 +155,7 @@ void criarEsfera (int latitude, int longitude, std::vector<GLfloat> &vertices_es
     }
 }
 
-void criarEsfera (int latitude, int longitude, MapaElevacao height_map, std::vector<GLfloat> &vertices_esfera) {
+void criarEsfera (int latitude, int longitude, const MapaElevacao& height_map, std::vector<GLfloat> &vertices_esfera) {
     texels.clear();
     texels.reserve((size_t)latitude * longitude * 6 * 2);
     vertices_esfera.clear();
