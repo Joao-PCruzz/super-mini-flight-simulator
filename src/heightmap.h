@@ -12,7 +12,7 @@ std::vector<float> gaussian1D_kernel(float sigma, float truncate = 4.0f)
     int radius = std::round(truncate * sigma);
     std::vector<float> kernel(2 * radius + 1);
     float total_weights = 0.0f;
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel for schedule(static) reduction(+:total_weights)
     for (int i = -radius; i <= radius; i++)
     {
         float weight = gaussian1D(i, sigma);

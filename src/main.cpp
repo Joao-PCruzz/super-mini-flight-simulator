@@ -418,7 +418,7 @@ void iniciar(float limite_visao) {
     glEnable(GL_DEPTH_TEST); // Ativa o teste de profundidade dos Z-Buffers
 
     // Gera os heightmaps
-    height_map_planeta = criarMapaElevacao("assets/bumpmaps/rocks_ground_02_height_1k.png", 0.2, 2.5f);
+    height_map_planeta = criarMapaElevacao("assets/bumpmaps/rocks_ground_02_height_1k.png", 0.2, 3.5f);
 
     // Gera as malhas das esferas
     criarEsfera(200, 400, height_map_planeta, vertices_planeta);
