@@ -4,7 +4,12 @@
 #include <GLFW/glfw3.h>
 #include <iostream>
 #include <array>
+#include <vector>
+#include <algorithm>
 #include <cmath>
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#include "heightmap.h"
 
 // Comando para compilar o código:
 // make run ARGS="<raio_terra> <x_sol> <y_sol> <z_sol>"
@@ -70,31 +75,159 @@ bool modo_visual = false;
 // Variável para evitar o corte de planos
 float plano_proximo = 0.1f; 
 
-// Função para desenhar a esfera, seguindo uma lógica em camadas e utilizando laços aninhados
-void desenharEsfera(float raio, int latitude, int longitude) {
-    // Laço para criar dois aneis paralelos, calculando sua latitude de -90° até 90°
-    for(int i = 0; i < latitude; i++) {
-        float lat0 = M_PI * (-0.5f + (float)i / latitude);
-        float z0 = raio * sinf(lat0); // Calcular a altura vertical do eixo Z no anel
-        float zr0 = raio * cosf(lat0); // Calcular o raio do anel desenhado
+// Vértices das esferas de raio 1
+std::vector<GLfloat> vertices_planeta;
+std::vector<GLfloat> vertices_sol;
 
-        float lat1 = M_PI * (-0.5 + (float)(i + 1) / latitude);
-        float z1 = raio * sinf(lat1);
-        float zr1 = raio * cosf(lat1);
+// Mapeamento dos vertices na textura
+std::vector<GLfloat> texels;
+// Texturas
+GLuint textura_planeta, textura_sol;
 
-        // Laço para calcular a longitude em um ângulo de 0° até 360° e desenhar a malha
-        glBegin(GL_TRIANGLE_STRIP);
-            for (int j = 0; j <= longitude; j++) {
-                float lng = 2.0f * M_PI * (float)j / longitude;
-                float x = cosf(lng); // Componente de direção x
-                float y = sinf(lng); // Componente de direção y
+// Heightmaps
+MapaElevacao height_map_planeta;
 
-                // Criação dos vértices
-                glVertex3f(x * zr0, y * zr0, z0);
-                glVertex3f(x * zr1, y * zr1, z1);
-            }
-        glEnd();
+// Normalmap
+std::vector<GLfloat> normals;
+
+// Carrega uma textura a partir de um arquivo de imagem
+GLuint criarTextura(const char* caminho)
+{
+    int largura, altura, canais;
+    // Carrega a imagem
+    stbi_set_flip_vertically_on_load(true);
+    unsigned char* imagem = stbi_load(caminho, &largura, &altura, &canais, 0);
+    // Tratamento de erro em caso de não ser possível leitura
+    if (imagem == nullptr)
+    {
+        std::cout << "Não foi possível carregar textura em " << caminho << '\n';
+        return 0;
     }
+    // Tratamento de erro em caso de numero de canais invalidos
+    if (canais != 3 && canais != 4)
+    {
+        std::cout << "Formato de imagem não suportado\n";
+        return 0;
+    }
+    // Define formato para RGB u RGBA dependendo do numero de canais da imagem
+    GLenum formato = canais == 4 ? GL_RGBA : GL_RGB;
+    // Textura
+    GLuint textura;
+    glGenTextures(1, &textura);
+    glBindTexture(GL_TEXTURE_2D, textura);
+    // Configurações da textura
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, formato, largura, altura, 0, formato, GL_UNSIGNED_BYTE, imagem);
+    // Libera a imagem da memoria
+    stbi_image_free(imagem);
+    return textura;
+}
+
+// Gera a malha da esfera como uma malha de triângulos
+void criarEsfera (int latitude, int longitude, std::vector<GLfloat> &vertices_esfera) {
+    texels.clear();
+    texels.reserve((size_t)latitude * longitude * 6 * 2);
+    vertices_esfera.clear();
+    vertices_esfera.reserve((size_t)latitude * longitude * 6 * 3);
+
+    // Calcula o vértice a partir da latitude e da longitude
+    auto ponto = [&](int i, int j) {
+        float u = (float)j / longitude;
+        float v = (float)i / latitude;
+        float lat = (float)M_PI * (-0.5f + (float)i / latitude); // -90° até 90°
+        float lng = 2.0f * (float)M_PI * (float)j / longitude; // 0° até 360°
+        vertices_esfera.push_back(cosf(lat) * cosf(lng));
+        vertices_esfera.push_back(cosf(lat) * sinf(lng));
+        vertices_esfera.push_back(sinf(lat));
+        texels.push_back(u);
+        texels.push_back(v);
+    };
+
+    for (int i = 0; i < latitude; i++) {
+        for (int j = 0; j < longitude; j++) {
+            // Cada "quadrado" entre doi aneis vira dois triângulos
+            ponto(i, j); ponto(i+1, j); ponto(i, j+1);
+            ponto(i+1, j); ponto(i+1, j+1); ponto(i, j+1);
+        }
+    }
+}
+
+void criarEsfera (int latitude, int longitude, const MapaElevacao& height_map, std::vector<GLfloat> &vertices_esfera) {
+    texels.clear();
+    texels.reserve((size_t)latitude * longitude * 6 * 2);
+    vertices_esfera.clear();
+    vertices_esfera.reserve((size_t)latitude * longitude * 6 * 3);
+
+    // Calcula o vértice a partir da latitude e da longitude
+    auto ponto = [&](int i, int j) {
+        float u = (float)j / longitude;
+        float v = (float)i / latitude;
+        float lat = (float)M_PI * (-0.5f + (float)i / latitude); // -90° até 90°
+        float lng = 2.0f * (float)M_PI * (float)j / longitude; // 0° até 360°
+        float r = 1.0f + height_map.h(u, v);
+        vertices_esfera.push_back(r * cosf(lat) * cosf(lng));
+        vertices_esfera.push_back(r * cosf(lat) * sinf(lng));
+        vertices_esfera.push_back(r * sinf(lat));
+        texels.push_back(u);
+        texels.push_back(v);
+    };
+
+    for (int i = 0; i < latitude; i++) {
+        for (int j = 0; j < longitude; j++) {
+            // Cada "quadrado" entre doi aneis vira dois triângulos
+            ponto(i, j); ponto(i+1, j); ponto(i, j+1);
+            ponto(i+1, j); ponto(i+1, j+1); ponto(i, j+1);
+        }
+    }
+}
+
+// Desenha a esfera inteira e uma só vez com vertex arrays
+void desenharEsfera(float raio, GLuint textura, const std::vector<GLfloat> &vertices_esfera, const std::vector<GLfloat> &normals) {
+    glEnable(GL_TEXTURE_2D);
+    glPushMatrix();
+        glScalef(raio, raio, raio); // Aumenta a esfera unitária até o raio pedido
+        glBindTexture(GL_TEXTURE_2D, textura);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glEnableClientState(GL_NORMAL_ARRAY);
+        glTexCoordPointer(2, GL_FLOAT, 0, texels.data());
+        glVertexPointer(3, GL_FLOAT, 0, vertices_esfera.data());
+        glNormalPointer(GL_FLOAT, 0, normals.data());
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)(vertices_esfera.size() / 3));
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glDisableClientState(GL_NORMAL_ARRAY);
+        glDisableClientState(GL_VERTEX_ARRAY);
+    glPopMatrix();
+    glDisable(GL_TEXTURE_2D);
+}
+
+// Intensidade da luz ambiente global (0 sem luz e 1 com muita luz)
+float LUZ_AMBIENTE = 0.5f;
+
+// Função para iluminar a cena (ativar o shading)
+void iluminar() {
+    glShadeModel(GL_SMOOTH); // Interpola cor entre vértices
+    glEnable(GL_LIGHTING); 
+    glEnable(GL_LIGHT0); 
+    glEnable(GL_NORMALIZE); // Renormaliza as normais
+
+    // A cor do material passa a ser definida pela iluminação
+    glEnable(GL_COLOR_MATERIAL);
+    glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+
+    // Luz do sol
+    GLfloat luz_ambiente[] = {0.0f, 0.0f, 0.0f, 1.0f};
+    GLfloat luz_difusa[] = {1.0f, 1.0f, 1.0f, 1.0f};
+    glLightfv(GL_LIGHT0, GL_AMBIENT, luz_ambiente);
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, luz_difusa);
+
+    
+    // Configura a luz ambiente, para evitar que tudo fique preto
+    GLfloat ambiente_global[] = {LUZ_AMBIENTE, LUZ_AMBIENTE, LUZ_AMBIENTE, 1.0f};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambiente_global);
 }
 
 void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
@@ -104,7 +237,7 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     float velocidade_subida = raio_planeta * 0.1f;
     float velocidade_maxima = (float)M_PI * (raio_planeta + altura_subida) / 10.0f;
     float velocidade_minima = 0.1f * velocidade_maxima;
-    float desaceleracao = velocidade_maxima / (altura_subida / taxa_vertical);
+    float altura_minima = plano_proximo * 2.0f;
 
     if (aviao.estado == subindo) {
         aviao.velocidade = velocidade_subida;
@@ -124,14 +257,18 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     } 
 
     else if (aviao.estado == descendo) {
-        // Desacelera o avião para ele descer e reduz sua altura
+        // Calcula a desaceleração exata
+        float distancia_descida =  std::max(aviao.altura_atual - altura_minima, 0.001f);
+        float tempo_descida = distancia_descida / taxa_vertical;
+        float desaceleracao = aviao.velocidade / tempo_descida;
+
         aviao.velocidade -= desaceleracao * dt;
         aviao.altura_atual -= taxa_vertical * dt;
 
         // Condicionais para evitar bugs no avião
         if(aviao.velocidade <= 0.0f) aviao.velocidade = 0.0f;
-        if(aviao.altura_atual <= 0.0f) {
-            aviao.altura_atual = 0.0f;
+        if(aviao.altura_atual <= altura_minima) {
+            aviao.altura_atual = altura_minima;
             aviao.estado = no_chao;
             aviao.velocidade = 0.0f;
         }
@@ -145,7 +282,16 @@ void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     aviao.posicao = aviao.posicao + (aviao.frente * aviao.velocidade * dt);
 
     // Renormalizando as coordenadas
-    float altitude_desejada = raio_planeta + aviao.altura_atual;
+    Vetor3 p = aviao.posicao.normalizado();
+    float lat = asin(p.coordinates[2]);
+    float lng = atan2(p.coordinates[1], p.coordinates[0]);
+    if (lng < 0.0f)
+    {
+        lng += 2.0f * (float)M_PI;
+    }
+    float v = (lat / M_PI) + 0.5f;
+    float u = (lng / (2 * M_PI));
+    float altitude_desejada = raio_planeta * (1.0f + height_map_planeta.fh(u, v)) + aviao.altura_atual;
     aviao.posicao = aviao.posicao.normalizado() * altitude_desejada;
     aviao.cima = aviao.posicao.normalizado();
     aviao.frente = ( (aviao.frente - aviao.cima * dot(aviao.frente, aviao.cima)).normalizado() );
@@ -193,17 +339,24 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
             alvo.coordinates[0], alvo.coordinates[1], alvo.coordinates[2],
             aviao.cima.coordinates[0], aviao.cima.coordinates[1], aviao.cima.coordinates[2]);
 
+    // A posição da luz/sol deve vir depois da alteração da posição da câmera
+    GLfloat posicao_luz[] = {sol_x, sol_y, sol_z, 1.0f};
+    glLightfv(GL_LIGHT0, GL_POSITION, posicao_luz);
+
     // Desenhar o planeta
     glPushMatrix();
-        glColor3ub(0, 255, 0);
-        desenharEsfera(raio_planeta, 20, 40);
+        glColor3ub(255, 255, 255);
+        desenharEsfera(raio_planeta, textura_planeta, vertices_planeta, normals);
     glPopMatrix();
 
     // Desenhar sol
     glPushMatrix();
         glTranslatef(sol_x, sol_y, sol_z);
-        glColor3ub(255, 255, 0);
-        desenharEsfera(raio_sol, 20, 40);
+        // O so é a própria luz, por isso desenha sem luz e com cor cheia
+        glDisable(GL_LIGHTING);
+        glColor3ub(255, 255, 255);
+        desenharEsfera(raio_sol, textura_sol, vertices_sol, vertices_sol);
+        glEnable(GL_LIGHTING);
     glPopMatrix();
 }
 
@@ -264,6 +417,38 @@ void iniciar(float limite_visao) {
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glEnable(GL_DEPTH_TEST); // Ativa o teste de profundidade dos Z-Buffers
 
+    // Gera os heightmaps
+    height_map_planeta = criarMapaElevacao("assets/bumpmaps/rocks_ground_02_height_1k.png", 0.2, 3.5f);
+
+    // Gera as malhas das esferas
+    criarEsfera(200, 400, height_map_planeta, vertices_planeta);
+    for (long long unsigned int i = 0; i + 9 <= vertices_planeta.size(); i += 9)
+    {
+        // Produto vetorial entre os vetores do triangulo
+        Vetor3 pa = {vertices_planeta[i], vertices_planeta[i + 1], vertices_planeta[i + 2], 1.0f};
+        Vetor3 pb = {vertices_planeta[i + 3], vertices_planeta[i + 4], vertices_planeta[i + 5], 1.0f};
+        Vetor3 pc = {vertices_planeta[i + 6], vertices_planeta[i + 7], vertices_planeta[i + 8], 1.0f};
+        Vetor3 normal = cross(pb - pa, pc - pa).normalizado();
+        // Garante que ele aponta pra fora do planeta
+        if (dot(normal, pa) < 0.0f)
+        {   
+            normal = normal * -1.0f;
+        }
+        for (int k = 0; k < 3; k++) {
+            normals.push_back(normal.coordinates[0]);
+            normals.push_back(normal.coordinates[1]);
+            normals.push_back(normal.coordinates[2]);
+        }
+    }
+    criarEsfera(200, 400, vertices_sol);
+
+    // Gera as texturas
+    textura_planeta = criarTextura("assets/textures/rocks_ground_02_col_1k.png");
+    textura_sol = criarTextura("assets/textures/2k_sun.jpg");
+
+    // Liga o shading e a luz do sol
+    iluminar();
+
     // Configura a projeção
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -292,11 +477,17 @@ int main(int argc, char *argv[]) {
     }
 
     // Plano proximo proporcional ao raio
-    plano_proximo = 0.1f * raio_planeta;
+    plano_proximo = 0.02f * raio_planeta;
     // Raio do sol
     float raio_sol = 0.5f * raio_planeta;
     // Distancia do sol em relação a origem
     float distancia_sol = sqrtf(pow(sol_x, 2.0f) + pow(sol_y, 2.0f) + pow(sol_z, 2.0f));
+    float raio_maximo_planeta = raio_planeta * 1.25f;
+
+    if (distancia_sol <= raio_maximo_planeta + raio_sol) {
+        std::cout << "Sol não pode encostar ou estar dentro do planeta\n";
+        return 0;
+    }
     // Distancia limite da visão da camera
     float limite_visao = raio_planeta * 1.5f + distancia_sol + raio_sol * 2.0f;
     float* limite_visao_ptr = &limite_visao;
@@ -305,7 +496,7 @@ int main(int argc, char *argv[]) {
     if(!glfwInit()) return -1;
 
     // Criação da janela
-    GLFWwindow* window = glfwCreateWindow(600, 600, "Super Mini Fligth Simulator - Fase 2", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(600, 600, "Super Mini Fligth Simulator - Fase 3", NULL, NULL);
     // Libera recursos se algo der errado na janela
     if(!window) {
         glfwTerminate();
@@ -321,7 +512,8 @@ int main(int argc, char *argv[]) {
     
     iniciar(limite_visao);
 
-    aviao.posicao = {0.0f, raio_planeta, 0.0f, 1.0};
+    aviao.altura_atual = plano_proximo * 2.0f;
+    aviao.posicao = {0.0f, raio_planeta * (1.0f + height_map_planeta.h(0.25f, 0.5f)) + aviao.altura_atual, 0.0f, 1.0};
     aviao.cima = aviao.posicao.normalizado();
     aviao.frente = {0.0f, 0.0f, -1.0f, 0.0f};
     float tempo_anterior = (float)glfwGetTime();
@@ -352,6 +544,11 @@ int main(int argc, char *argv[]) {
     
     // Termina todas as conexões e contextos criados pelo opengl
     glfwDestroyWindow(window);
+    // Libera a memória do Heightmap após o loop
+    if (height_map_planeta.mapa != nullptr) {
+        stbi_image_free(height_map_planeta.mapa);
+        height_map_planeta.mapa = nullptr;
+    }
     glfwTerminate();
     return 0;
 }
