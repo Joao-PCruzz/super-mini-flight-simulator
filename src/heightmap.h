@@ -2,11 +2,14 @@
 #include <cmath>
 #include <omp.h>
 
+// Função gaussiana para 1 dimensão
 float gaussian1D(float s, float sigma)
 {
     return exp(-(s * s) / (2 * sigma * sigma)) / (sqrt(2 * M_PI) * sigma);
 }
 
+
+// Função que gera kernel gaussiano para 1 dimensão
 std::vector<float> gaussian1D_kernel(float sigma, float truncate = 4.0f)
 {
     int radius = std::round(truncate * sigma);
@@ -27,6 +30,7 @@ std::vector<float> gaussian1D_kernel(float sigma, float truncate = 4.0f)
     return kernel;
 }
 
+// função que converte unsigned char pra float
 std::vector<float> uchar_to_float_v(unsigned char* image, int width, int height)
 {
     int size = width * height;
@@ -39,6 +43,7 @@ std::vector<float> uchar_to_float_v(unsigned char* image, int width, int height)
     return float_image;
 }
 
+// Função pra aplicar o filtro gaussiano no eixo x
 std::vector<float> gaussian_filter_x(std::vector<float> &image, int width, int height, std::vector<float> &kernel)
 {
     int size = width * height;
@@ -63,6 +68,7 @@ std::vector<float> gaussian_filter_x(std::vector<float> &image, int width, int h
     return filtered_image;
 }
 
+// Função pra aplicar o filtro gaussiano no eixo y
 std::vector<float> gaussian_filter_y(std::vector<float> &image, int width, int height,  std::vector<float> &kernel)
 {
     int size = width * height;
@@ -83,6 +89,7 @@ std::vector<float> gaussian_filter_y(std::vector<float> &image, int width, int h
     return filtered_image;
 }
 
+// Função que aplica o filtro gaussiano 2d por meio da aplicação de dois gaussianos 1d sucessivos
 std::vector<float> gaussian_filter_2d(unsigned char *image, int width, int height, float sigma, float truncate = 4.0f)
 {
     std::vector<float> gaussian_kernel = gaussian1D_kernel(sigma, truncate);
