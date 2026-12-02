@@ -455,9 +455,9 @@ void iniciar(float limite_visao) {
     criarEsfera(200, 400, vertices_sol);
 
     // Gera as texturas
-    textura_planeta = criarTextura("assets/textures/rocks_ground_02_col_1k.png");
+    textura_planeta = criarTextura("assets/textures/rocks_ground_02_col_1k.jpg");
     textura_sol = criarTextura("assets/textures/2k_sun.jpg");
-    textura_lua = criarTextura("assets/textures/lua_equiretangular.png");
+    textura_lua = criarTextura("assets/textures/lua_equiretangular.jpg");
 
     // Gera as estrelas
     criarEstrelas(500);
