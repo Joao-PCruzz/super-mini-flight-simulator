@@ -57,7 +57,6 @@ Modelo carregarModelo(std::string arquivo)
         else
         {
             std::string full_path = prefix + relative_path.C_Str();
-            std::cout << "textura: " << relative_path.C_Str() << '\n';
             model_mesh.textura = criarTextura(full_path.c_str());
             cache_texturas[relative_path.C_Str()] = model_mesh.textura;
         }
@@ -127,7 +126,6 @@ void desenharModelo(Modelo model, Vetor3 position, Vetor3 foward, Vetor3 up, Vet
     glPushMatrix();
         glTranslatef(position.coordinates[0], position.coordinates[1], position.coordinates[2]);
         glMultMatrixf(base_transformation);
-        //glTranslatef(0.05f, -0.002f, -0.1f);
         glRotatef(-65.0f, 0.0f, 1.0f, 0.0f);
         glRotatef(180.0f, 1.0f, 0.0f, 0.0f);
         glRotatef(-90.0f, 0.0f, 0.0f, 1.0f);

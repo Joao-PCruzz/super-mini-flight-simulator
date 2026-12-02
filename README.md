@@ -4,8 +4,7 @@ Simulador de voo em primeira pessoa sobre um planeta esférico, feito em **C++ c
 O projeto foi desenvolvido na disciplina de **Computação Gráfica (COMP0431 T01)** da Universidade Federal de Sergipe (UFS),
 sob orientação da Profa. Dra. Beatriz Trinchão Andrade de Carvalho.
 
-<!-- Adicione aqui uma captura de tela ou GIF do simulador, por exemplo:
-![Simulador em funcionamento](docs/captura.png) -->
+![Simulador em funcionamento](docs/captura.png)
 
 ## O que o projeto faz
 
@@ -119,11 +118,14 @@ Tudo é proporcional ao raio do planeta (Sol, Lua, relevo, cabine, velocidades e
 
 ## Relatório
 
-O relatório do projeto, com a explicação detalhada de cada fase, está em: `[adicionar o caminho do PDF, por exemplo docs/relatorio.pdf]`.
+O relatório do projeto, com a explicação detalhada de cada fase, está em: `docs/relatorio.pdf`.
 
 ## Créditos
 
-- Texturas, mapas de altura e modelo 3D da cabine: `[preencher com a fonte e a licença de cada arquivo de assets/]`
+- **Textura e mapa de altura do planeta (`rocks_ground_02`):** [Poly Haven](https://polyhaven.com/a/rocks_ground_02) — Licença CC0 1.0 (Domínio Público).
+- **Textura do Sol (`2k_sun.jpg`):** [Solar System Scope](https://www.solarsystemscope.com/textures/) — Licença CC BY 4.0.
+- **Textura da Lua (`lua_equiretangular.png`):** [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0) / NASA SVS (Domínio Público).
+- **Modelo 3D da cabine (`cockpit.obj`):** "Spacefighter Cockpit (Wasp Interdictor)", por Comrade1280 no [Sketchfab](https://sketchfab.com/3d-models/spacefighter-cockpit-wasp-interdictor-db4aa67fe1164ec088083d7dac2d273f) — Licença [CC BY 4.0].
 - [`stb_image`](https://github.com/nothings/stb), de Sean Barrett (domínio público/MIT).
 - [`Assimp`](https://github.com/assimp/assimp) (*Open Asset Import Library*).
 - Referências: Marschner e Shirley, *Fundamentals of Computer Graphics*; *OpenGL Programming Guide* (Red Book); página [OpenGL Sphere](https://www.songho.ca/opengl/gl_sphere.html), de Song Ho Ahn.
