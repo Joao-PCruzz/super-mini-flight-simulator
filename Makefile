@@ -8,14 +8,14 @@ ARGS ?= 1.0 0.0 0.0 5.0
 # Detecção do sistema operacional
 ifeq ($(OS),Windows_NT)
 	# configurações para windows
-	LIBS = -lglfw3 -lopengl32 -lglu32 -lgdi32
+	LIBS = -lglfw3 -lopengl32 -lglu32 -lgdi32 -lassimp
 	EXEC = bin/simulador.exe
 	MKDIR = if not exist bin mkdir bin
 	RM = if exist bin rmdir /s /q bin
 	RUN = bin/simulador.exe
 else
 	# Configurações para Linux
-	LIBS = -lglfw -lGL -lGLU
+	LIBS = -lglfw -lGL -lGLU -lassimp
 	EXEC = bin/simulador
 	MKDIR = mkdir -p bin
 	RM = rm -rf bin

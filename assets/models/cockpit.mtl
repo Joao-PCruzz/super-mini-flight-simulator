@@ -1,0 +1,54 @@
+# Blender 5.2.3 LTS MTL File: 'cockpit.blend'
+# www.blender.org
+
+newmtl 08_-_Default
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd textures/Image_9.jpg
+
+newmtl center
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd textures/Image_0.jpg
+map_Ke textures/Image_2.jpg
+map_Bump -bm 1.000000 textures/Image_3.jpg
+
+newmtl cockpit
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Ks 0.500000 0.500000 0.500000
+Ni 1.500000
+d 1.000000
+illum 2
+map_Kd textures/Image_5.jpg
+map_Ke textures/Image_7.jpg
+map_Bump -bm 0.093178 textures/Image_8.jpg
+
+newmtl displ
+Ns 608.399963
+Ka 0.280000 0.280000 0.280000
+Ks 0.500000 0.500000 0.500000
+Ni 1.500000
+d 1.000000
+illum 3
+map_Kd textures/Image_4.jpg
+map_Ke textures/Image_4.jpg
+
+newmtl glass
+Ns 1000.000000
+Ka 0.360000 0.360000 0.360000
+Kd 0.000000 0.014378 0.035641
+Ks 0.500000 0.500000 0.500000
+Ke 0.000000 0.000000 0.000000
+Ni 1.500000
+d 0.120000
+illum 6

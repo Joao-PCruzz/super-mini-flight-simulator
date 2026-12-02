@@ -11,43 +11,15 @@
 #include <cstdint>
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "Vetor3.h"
 #include "heightmap.h"
+#include "texture.h"
+#include "model.h"
 
 // Comando para compilar o código:
 // make run ARGS="<raio_terra> <x_sol> <y_sol> <z_sol>"
 // Se utilizar somente o make run os parâmetros serão o default (1.0, 0.0, 0.0, 5.0) 
 
-// Struct que cria um vetor com 3 coordenadas e a flag de ponto ou vetor com operações básicas
-struct Vetor3 {
-    std::array<float, 4> coordinates;
-    // Soma dois vetores
-    Vetor3 operator+(const Vetor3& v) const { return {coordinates[0] + v.coordinates[0], coordinates[1] + v.coordinates[1], coordinates[2] + v.coordinates[2]}; }
-    // Subtração de dois vetores
-    Vetor3 operator-(const Vetor3& v) const { return {coordinates[0] - v.coordinates[0], coordinates[1] - v.coordinates[1], coordinates[2] - v.coordinates[2]}; }
-    // Multiplica um vetor por um escalar
-    Vetor3 operator*(float escalar) const { return {coordinates[0] * escalar, coordinates[1] * escalar, coordinates[2] * escalar}; } 
-    // Calcula o tamanho real
-    float tamanho() const { return std::sqrt(coordinates[0]*coordinates[0] + coordinates[1]*coordinates[1] + coordinates[2]*coordinates[2]); }
-    // Aplica a normalização ao vetor
-    Vetor3 normalizado() const {
-        float tam = tamanho();
-        if (tam == 0.0f) return {0.0f, 0.0f, 0.0f, 0.0f};
-        return {coordinates[0]/tam, coordinates[1]/tam, coordinates[2]/tam, 0.0f};
-    }
-};
-
- // Operação de dot (produto escalar) entre vetores
-float dot(const Vetor3& v, const Vetor3& w) { return (w.coordinates[0] * v.coordinates[0]) + (w.coordinates[1] * v.coordinates[1]) + (w.coordinates[2] * v.coordinates[2]); }
-
-Vetor3 cross(const Vetor3& v, const Vetor3& w)
-{
-    Vetor3 u;
-    u.coordinates[0] = v.coordinates[1] * w.coordinates[2] - w.coordinates[1] * v.coordinates[2];
-    u.coordinates[1] = v.coordinates[2] * w.coordinates[0] - w.coordinates[2] * v.coordinates[0];
-    u.coordinates[2] = v.coordinates[0] * w.coordinates[1] - w.coordinates[0] * v.coordinates[1];
-    u.coordinates[3] = 0.0f;
-    return u;
-}
 
 // Enum para os estados do avião
 enum Estado_aviao {
@@ -92,45 +64,12 @@ MapaElevacao height_map_planeta;
 // Normalmap
 std::vector<GLfloat> normals;
 
+// Modelos
+Modelo modelo_cabine;
+
 // Estrelas: direções unitárias e cores de cada uma
 std::vector<GLfloat> estrelas_posicoes;
 std::vector<GLfloat> estrelas_cores;
-
-// Carrega uma textura a partir de um arquivo de imagem
-GLuint criarTextura(const char* caminho)
-{
-    int largura, altura, canais;
-    // Carrega a imagem
-    stbi_set_flip_vertically_on_load(true);
-    unsigned char* imagem = stbi_load(caminho, &largura, &altura, &canais, 0);
-    // Tratamento de erro em caso de não ser possível leitura
-    if (imagem == nullptr)
-    {
-        std::cout << "Não foi possível carregar textura em " << caminho << '\n';
-        return 0;
-    }
-    // Tratamento de erro em caso de numero de canais invalidos
-    if (canais != 3 && canais != 4)
-    {
-        std::cout << "Formato de imagem não suportado\n";
-        return 0;
-    }
-    // Define formato para RGB u RGBA dependendo do numero de canais da imagem
-    GLenum formato = canais == 4 ? GL_RGBA : GL_RGB;
-    // Textura
-    GLuint textura;
-    glGenTextures(1, &textura);
-    glBindTexture(GL_TEXTURE_2D, textura);
-    // Configurações da textura
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, formato, largura, altura, 0, formato, GL_UNSIGNED_BYTE, imagem);
-    // Libera a imagem da memoria
-    stbi_image_free(imagem);
-    return textura;
-}
 
 // Gera a malha da esfera como uma malha de triângulos
 void criarEsfera (int latitude, int longitude, std::vector<GLfloat> &vertices_esfera) {
@@ -286,7 +225,7 @@ void desenharEstrelas (const Vetor3& camera, float raio_estrelas) {
 
 void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     // Grandezas proporcionais ao tamanho planeta
-    float altura_subida = raio_planeta / 2.0f;
+    float altura_subida = raio_planeta * 0.15f;
     float taxa_vertical = raio_planeta * 0.1f;
     float velocidade_subida = raio_planeta * 0.1f;
     float velocidade_maxima = (float)M_PI * (raio_planeta + altura_subida) / 10.0f;
@@ -389,7 +328,7 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
     glLoadIdentity();
 
     // Define onde a câmera (avião) está, para onde ela olha e onde é o seu "cima"
-    Vetor3 alvo = aviao.posicao + aviao.frente - aviao.cima * 0.5f;
+    Vetor3 alvo = aviao.posicao + aviao.frente - aviao.cima * 0.25f;
     gluLookAt(aviao.posicao.coordinates[0], aviao.posicao.coordinates[1], aviao.posicao.coordinates[2],
             alvo.coordinates[0], alvo.coordinates[1], alvo.coordinates[2],
             aviao.cima.coordinates[0], aviao.cima.coordinates[1], aviao.cima.coordinates[2]);
@@ -400,7 +339,7 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
 
     // Desenhar as estrelas primeiro, para todo o resto cobri-las
     desenharEstrelas(aviao.posicao, raio_estrelas);
-
+        
     // Desenhar o planeta
     glPushMatrix();
         glColor3ub(255, 255, 255);
@@ -429,6 +368,8 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
         // Reaproveita a malha do sol
         desenharEsfera(raio_lua, textura_lua, vertices_sol, vertices_sol);
     glPopMatrix();
+    Vetor3 esquerda = cross(aviao.cima, aviao.frente);
+    desenharModelo(modelo_cabine, aviao.posicao, aviao.frente, aviao.cima, esquerda, plano_proximo * 10.0f);
 }
 
 // Função para redimensionar a tela em caso de alteração de tamanho
@@ -520,6 +461,9 @@ void iniciar(float limite_visao) {
 
     // Gera as estrelas
     criarEstrelas(500);
+
+    // Carrega a cabine
+    modelo_cabine = carregarModelo("assets/models/cockpit.obj");
 
     // Liga o shading e a luz do sol
     iluminar();
