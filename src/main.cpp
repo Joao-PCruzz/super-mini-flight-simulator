@@ -7,45 +7,19 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstdint>
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "Vetor3.h"
 #include "heightmap.h"
+#include "texture.h"
+#include "model.h"
 
 // Comando para compilar o código:
 // make run ARGS="<raio_terra> <x_sol> <y_sol> <z_sol>"
 // Se utilizar somente o make run os parâmetros serão o default (1.0, 0.0, 0.0, 5.0) 
 
-// Struct que cria um vetor com 3 coordenadas e a flag de ponto ou vetor com operações básicas
-struct Vetor3 {
-    std::array<float, 4> coordinates;
-    // Soma dois vetores
-    Vetor3 operator+(const Vetor3& v) const { return {coordinates[0] + v.coordinates[0], coordinates[1] + v.coordinates[1], coordinates[2] + v.coordinates[2]}; }
-    // Subtração de dois vetores
-    Vetor3 operator-(const Vetor3& v) const { return {coordinates[0] - v.coordinates[0], coordinates[1] - v.coordinates[1], coordinates[2] - v.coordinates[2]}; }
-    // Multiplica um vetor por um escalar
-    Vetor3 operator*(float escalar) const { return {coordinates[0] * escalar, coordinates[1] * escalar, coordinates[2] * escalar}; } 
-    // Calcula o tamanho real
-    float tamanho() const { return std::sqrt(coordinates[0]*coordinates[0] + coordinates[1]*coordinates[1] + coordinates[2]*coordinates[2]); }
-    // Aplica a normalização ao vetor
-    Vetor3 normalizado() const {
-        float tam = tamanho();
-        if (tam == 0.0f) return {0.0f, 0.0f, 0.0f, 0.0f};
-        return {coordinates[0]/tam, coordinates[1]/tam, coordinates[2]/tam, 0.0f};
-    }
-};
-
- // Operação de dot (produto escalar) entre vetores
-float dot(const Vetor3& v, const Vetor3& w) { return (w.coordinates[0] * v.coordinates[0]) + (w.coordinates[1] * v.coordinates[1]) + (w.coordinates[2] * v.coordinates[2]); }
-
-Vetor3 cross(const Vetor3& v, const Vetor3& w)
-{
-    Vetor3 u;
-    u.coordinates[0] = v.coordinates[1] * w.coordinates[2] - w.coordinates[1] * v.coordinates[2];
-    u.coordinates[1] = v.coordinates[2] * w.coordinates[0] - w.coordinates[2] * v.coordinates[0];
-    u.coordinates[2] = v.coordinates[0] * w.coordinates[1] - w.coordinates[0] * v.coordinates[1];
-    u.coordinates[3] = 0.0f;
-    return u;
-}
 
 // Enum para os estados do avião
 enum Estado_aviao {
@@ -82,7 +56,7 @@ std::vector<GLfloat> vertices_sol;
 // Mapeamento dos vertices na textura
 std::vector<GLfloat> texels;
 // Texturas
-GLuint textura_planeta, textura_sol;
+GLuint textura_planeta, textura_sol, textura_lua;
 
 // Heightmaps
 MapaElevacao height_map_planeta;
@@ -90,41 +64,12 @@ MapaElevacao height_map_planeta;
 // Normalmap
 std::vector<GLfloat> normals;
 
-// Carrega uma textura a partir de um arquivo de imagem
-GLuint criarTextura(const char* caminho)
-{
-    int largura, altura, canais;
-    // Carrega a imagem
-    stbi_set_flip_vertically_on_load(true);
-    unsigned char* imagem = stbi_load(caminho, &largura, &altura, &canais, 0);
-    // Tratamento de erro em caso de não ser possível leitura
-    if (imagem == nullptr)
-    {
-        std::cout << "Não foi possível carregar textura em " << caminho << '\n';
-        return 0;
-    }
-    // Tratamento de erro em caso de numero de canais invalidos
-    if (canais != 3 && canais != 4)
-    {
-        std::cout << "Formato de imagem não suportado\n";
-        return 0;
-    }
-    // Define formato para RGB u RGBA dependendo do numero de canais da imagem
-    GLenum formato = canais == 4 ? GL_RGBA : GL_RGB;
-    // Textura
-    GLuint textura;
-    glGenTextures(1, &textura);
-    glBindTexture(GL_TEXTURE_2D, textura);
-    // Configurações da textura
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, formato, largura, altura, 0, formato, GL_UNSIGNED_BYTE, imagem);
-    // Libera a imagem da memoria
-    stbi_image_free(imagem);
-    return textura;
-}
+// Modelos
+Modelo modelo_cabine;
+
+// Estrelas: direções unitárias e cores de cada uma
+std::vector<GLfloat> estrelas_posicoes;
+std::vector<GLfloat> estrelas_cores;
 
 // Gera a malha da esfera como uma malha de triângulos
 void criarEsfera (int latitude, int longitude, std::vector<GLfloat> &vertices_esfera) {
@@ -230,9 +175,57 @@ void iluminar() {
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambiente_global);
 }
 
+// Número aleatório entre 0 e 1
+float aleatorio01() {
+    return (float)rand() / (float)RAND_MAX;
+}
+
+// Gera as estrelas como direções aleatórias uniformes sobre uma esfera unitária
+void criarEstrelas(int quantidade) {
+    srand(42); // Semente fixa, pois o céu é sempre o mesmo
+    estrelas_posicoes.clear();
+    estrelas_cores.clear();
+    for (int i = 0; i < quantidade; i++) {
+        // Z uniforme em [-1, 1] evitando aglomerações
+        float z = 2.0f * aleatorio01() - 1.0f;
+        float phi = 2.0f * (float)M_PI * aleatorio01();
+        float r = sqrtf(1.0f - z * z);
+        estrelas_posicoes.push_back(r * cosf(phi));
+        estrelas_posicoes.push_back(r * sinf(phi));
+        estrelas_posicoes.push_back(z);
+        // Brilhos variados
+        float brilho = 0.4f + 0.6f * aleatorio01();
+        estrelas_cores.push_back(brilho);
+        estrelas_cores.push_back(brilho);
+        estrelas_cores.push_back(brilho);
+    }
+}
+
+// Desenha as estrelas como pontos, sempre centradas na câmera
+void desenharEstrelas (const Vetor3& camera, float raio_estrelas) {
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    // Não escreve profundidade, tudo o que for desenhado depois cobre
+    glDepthMask(GL_FALSE);
+    glPushMatrix();
+        glTranslatef(camera.coordinates[0], camera.coordinates[1], camera.coordinates[2]);
+        glScalef(raio_estrelas, raio_estrelas, raio_estrelas);
+        glPointSize(2.0f);
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glEnableClientState(GL_COLOR_ARRAY);
+        glVertexPointer(3, GL_FLOAT, 0, estrelas_posicoes.data());
+        glColorPointer(3, GL_FLOAT, 0, estrelas_cores.data());
+        glDrawArrays(GL_POINTS, 0, (GLsizei)(estrelas_posicoes.size() / 3));
+        glDisableClientState(GL_COLOR_ARRAY);
+        glDisableClientState(GL_VERTEX_ARRAY);
+    glPopMatrix();
+    glDepthMask(GL_TRUE);
+    glEnable(GL_LIGHTING);
+}
+
 void atualizarFisica(Aviao& aviao, float dt, float raio_planeta) {
     // Grandezas proporcionais ao tamanho planeta
-    float altura_subida = raio_planeta / 2.0f;
+    float altura_subida = raio_planeta * 0.15f;
     float taxa_vertical = raio_planeta * 0.1f;
     float velocidade_subida = raio_planeta * 0.1f;
     float velocidade_maxima = (float)M_PI * (raio_planeta + altura_subida) / 10.0f;
@@ -326,7 +319,8 @@ void atualizarMovimento(Aviao& aviao, float dt, float raio_planeta, GLFWwindow *
     }
 }
 
-void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, float sol_z, Aviao& aviao) {
+void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, float sol_z, 
+                float raio_lua, float distancia_lua, float raio_estrelas, Aviao& aviao) {
     // Limpando os buffers essenciais para figuras 3D
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     // Alterando para o ModelView para poder realizar operações de transformação
@@ -334,7 +328,7 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
     glLoadIdentity();
 
     // Define onde a câmera (avião) está, para onde ela olha e onde é o seu "cima"
-    Vetor3 alvo = aviao.posicao + aviao.frente - aviao.cima * 0.5f;
+    Vetor3 alvo = aviao.posicao + aviao.frente - aviao.cima * 0.25f;
     gluLookAt(aviao.posicao.coordinates[0], aviao.posicao.coordinates[1], aviao.posicao.coordinates[2],
             alvo.coordinates[0], alvo.coordinates[1], alvo.coordinates[2],
             aviao.cima.coordinates[0], aviao.cima.coordinates[1], aviao.cima.coordinates[2]);
@@ -343,6 +337,9 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
     GLfloat posicao_luz[] = {sol_x, sol_y, sol_z, 1.0f};
     glLightfv(GL_LIGHT0, GL_POSITION, posicao_luz);
 
+    // Desenhar as estrelas primeiro, para todo o resto cobri-las
+    desenharEstrelas(aviao.posicao, raio_estrelas);
+        
     // Desenhar o planeta
     glPushMatrix();
         glColor3ub(255, 255, 255);
@@ -358,6 +355,21 @@ void desenhar(float raio_planeta, float raio_sol, float sol_x, float sol_y, floa
         desenharEsfera(raio_sol, textura_sol, vertices_sol, vertices_sol);
         glEnable(GL_LIGHTING);
     glPopMatrix();
+
+    // Desenhar lua, que orbita sobre o planeta em um plano inclinado
+    float angulo = (float)glfwGetTime() * 0.1f; // 0.1 rad/s cerca de 63s por volta
+    float inclinacao = 0.35f;
+    float lua_x = distancia_lua * cosf(angulo);
+    float lua_y = distancia_lua * sinf(angulo) * sinf(inclinacao);
+    float lua_z = distancia_lua * sinf(angulo) * cosf(inclinacao);
+    glPushMatrix();
+        glTranslatef(lua_x, lua_y, lua_z);
+        glColor3ub(255, 255, 255);
+        // Reaproveita a malha do sol
+        desenharEsfera(raio_lua, textura_lua, vertices_sol, vertices_sol);
+    glPopMatrix();
+    Vetor3 esquerda = cross(aviao.cima, aviao.frente);
+    desenharModelo(modelo_cabine, aviao.posicao, aviao.frente, aviao.cima, esquerda, plano_proximo * 10.0f);
 }
 
 // Função para redimensionar a tela em caso de alteração de tamanho
@@ -445,6 +457,13 @@ void iniciar(float limite_visao) {
     // Gera as texturas
     textura_planeta = criarTextura("assets/textures/rocks_ground_02_col_1k.png");
     textura_sol = criarTextura("assets/textures/2k_sun.jpg");
+    textura_lua = criarTextura("assets/textures/lua_equiretangular.png");
+
+    // Gera as estrelas
+    criarEstrelas(500);
+
+    // Carrega a cabine
+    modelo_cabine = carregarModelo("assets/models/cockpit.obj");
 
     // Liga o shading e a luz do sol
     iluminar();
@@ -488,9 +507,20 @@ int main(int argc, char *argv[]) {
         std::cout << "Sol não pode encostar ou estar dentro do planeta\n";
         return 0;
     }
+    // Lua: Tamanho e órbita proporcionais ao raio do planeta
+    float raio_lua = 0.3f * raio_planeta;
+    float distancia_lua = 3.0f * raio_planeta;
+    //A órbita da lua não pode encostar no sol
+    if (fabsf(distancia_sol - distancia_lua) <= raio_sol + raio_lua) {
+        std::cout << "A órbita da lua colide com o sol\n";
+        return 0;
+    }
+
     // Distancia limite da visão da camera
     float limite_visao = raio_planeta * 1.5f + distancia_sol + raio_sol * 2.0f;
     float* limite_visao_ptr = &limite_visao;
+    // As estrelas ficam um pouco antes do planto distante
+    float raio_estrelas = 0.9f * limite_visao;
 
     //Incializando o GLFW
     if(!glfwInit()) return -1;
@@ -534,7 +564,7 @@ int main(int argc, char *argv[]) {
         atualizarFisica(aviao, dt, raio_planeta);
 
 		// Desenha as esferas na tela
-        desenhar(raio_planeta, raio_sol, sol_x, sol_y, sol_z, aviao);
+        desenhar(raio_planeta, raio_sol, sol_x, sol_y, sol_z, raio_lua, distancia_lua, raio_estrelas, aviao);
 
         // Troca de buffers
         glfwSwapBuffers(window);
